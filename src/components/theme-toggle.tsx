@@ -9,20 +9,27 @@ export function ThemeToggle() {
     const [theme, setTheme] = React.useState<"light" | "dark">("light");
 
     React.useEffect(() => {
-        // This effect runs once on mount to set the initial theme state
-        // based on the class on the <html> element or system preference.
-        const isDark = document.documentElement.classList.contains("dark") || 
-                       (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        // Check localStorage first, then fall back to system preference
+        const storedTheme = localStorage.getItem("theme");
+        const isDark = storedTheme === "dark" ||
+                       (!storedTheme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+
         setTheme(isDark ? 'dark' : 'light');
         if (isDark) {
             document.documentElement.classList.add("dark");
+            localStorage.setItem("theme", "dark");
+        } else {
+            document.documentElement.classList.remove("dark");
+            localStorage.setItem("theme", "light");
         }
     }, []);
 
     const toggleTheme = () => {
         const root = window.document.documentElement;
         const isDark = root.classList.toggle("dark");
-        setTheme(isDark ? "dark" : "light");
+        const newTheme = isDark ? "dark" : "light";
+        setTheme(newTheme);
+        localStorage.setItem("theme", newTheme);
     };
 
     return (
