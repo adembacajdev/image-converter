@@ -58,18 +58,22 @@ export function ImageConverter() {
 
   const handleFiles = useCallback((selectedFiles: FileList | null) => {
     if (!selectedFiles) return;
-
+  
     const newFiles: ImageFileState[] = Array.from(selectedFiles)
       .filter((file) => file.type.startsWith("image/"))
       .map((file) => ({
-        id: `${file.name}-${file.lastModified}`,
+        id: `${file.name}-${file.lastModified}-${Math.random()}`,
         file,
         previewUrl: URL.createObjectURL(file),
         originalSize: file.size,
         isConverting: false,
       }));
-
-    setFiles((prev) => [...prev, ...newFiles]);
+  
+    setFiles((prev) => {
+      const existingIds = new Set(prev.map(f => f.id));
+      const trulyNewFiles = newFiles.filter(f => !existingIds.has(f.id));
+      return [...prev, ...trulyNewFiles];
+    });
   }, []);
 
   const onDragEnter = (e: DragEvent<HTMLDivElement>) => {
@@ -90,11 +94,40 @@ export function ImageConverter() {
   const removeFile = (id: string) => {
     setFiles((prev) => prev.filter((f) => f.id !== id));
   };
+
+  const resetConvertedFiles = () => {
+    setFiles(prev => prev.map(f => {
+        if (f.convertedUrl) {
+            URL.revokeObjectURL(f.convertedUrl);
+        }
+        return {
+            ...f,
+            convertedBlob: undefined,
+            convertedUrl: undefined,
+            convertedSize: undefined,
+            error: undefined
+        }
+    }));
+  }
+
+  const handleTargetFormatChange = (v: ConversionFormat) => {
+    resetConvertedFiles();
+    setTargetFormat(v);
+  }
+
+  const handleQualityChange = (v: number) => {
+    resetConvertedFiles();
+    setQuality(v);
+  }
   
   useEffect(() => {
-    const urlsToRevoke = files.flatMap(f => [f.previewUrl, f.convertedUrl]).filter(Boolean) as string[];
     return () => {
-      urlsToRevoke.forEach(url => URL.revokeObjectURL(url));
+      files.forEach(f => {
+        URL.revokeObjectURL(f.previewUrl);
+        if (f.convertedUrl) {
+          URL.revokeObjectURL(f.convertedUrl);
+        }
+      });
     }
   }, [files]);
 
@@ -133,18 +166,18 @@ export function ImageConverter() {
   );
 
   const handleConvert = useCallback(async () => {
-    if (files.filter(f => !f.convertedBlob).length === 0) {
+    const filesToConvert = files.filter(f => !f.convertedBlob);
+    if (filesToConvert.length === 0) {
       toast({
         title: "All images already converted",
-        description: "There are no new images to convert.",
+        description: "Change settings or add new images to convert.",
       });
       return;
     }
 
-    setFiles(prev => prev.map(f => ({ ...f, isConverting: true, error: undefined })));
+    setFiles(prev => prev.map(f => (filesToConvert.some(ftc => ftc.id === f.id) ? { ...f, isConverting: true, error: undefined } : f)));
 
-    for (const fileState of files) {
-      if(fileState.convertedBlob) continue;
+    for (const fileState of filesToConvert) {
       try {
         const { blob, size } = await convertImage(fileState.file);
         setFiles(prev =>
@@ -230,7 +263,7 @@ export function ImageConverter() {
             <CardContent className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
               <div className="space-y-2">
                 <Label htmlFor="format">Output Format</Label>
-                <Select value={targetFormat} onValueChange={(v) => setTargetFormat(v as ConversionFormat)}>
+                <Select value={targetFormat} onValueChange={(v) => handleTargetFormatChange(v as ConversionFormat)}>
                   <SelectTrigger id="format">
                     <SelectValue placeholder="Select format" />
                   </SelectTrigger>
@@ -243,7 +276,7 @@ export function ImageConverter() {
               </div>
               <div className={cn("space-y-2", showQualitySlider ? "opacity-100" : "opacity-50")}>
                 <Label htmlFor="quality">Quality ({quality})</Label>
-                <Slider id="quality" min={0} max={100} step={1} value={[quality]} onValueChange={(v) => setQuality(v[0])} disabled={!showQualitySlider} />
+                <Slider id="quality" min={0} max={100} step={1} value={[quality]} onValueChange={(v) => handleQualityChange(v[0])} disabled={!showQualitySlider} />
               </div>
             </CardContent>
             <CardFooter>
