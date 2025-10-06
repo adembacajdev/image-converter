@@ -58,7 +58,7 @@ export function ImageConverter() {
 
   const handleFiles = useCallback((selectedFiles: FileList | null) => {
     if (!selectedFiles) return;
-  
+
     const newFiles: ImageFileState[] = Array.from(selectedFiles)
       .filter((file) => file.type.startsWith("image/"))
       .map((file) => ({
@@ -68,11 +68,23 @@ export function ImageConverter() {
         originalSize: file.size,
         isConverting: false,
       }));
-  
+      
     setFiles((prev) => {
-      const existingIds = new Set(prev.map(f => f.id));
-      const trulyNewFiles = newFiles.filter(f => !existingIds.has(f.id));
-      return [...prev, ...trulyNewFiles];
+        const prevFiles = prev.map(f => {
+            if (f.convertedUrl) {
+                URL.revokeObjectURL(f.convertedUrl);
+            }
+            return {
+                ...f,
+                convertedBlob: undefined,
+                convertedUrl: undefined,
+                convertedSize: undefined,
+                error: undefined
+            }
+        });
+        const existingIds = new Set(prevFiles.map(f => f.id));
+        const trulyNewFiles = newFiles.filter(f => !existingIds.has(f.id));
+        return [...prevFiles, ...trulyNewFiles];
     });
   }, []);
 
@@ -129,7 +141,7 @@ export function ImageConverter() {
         }
       });
     }
-  }, [files]);
+  }, []);
 
   const convertImage = useCallback(
     async (file: File): Promise<{ blob: Blob, size: number }> => {
@@ -306,21 +318,23 @@ export function ImageConverter() {
                       </Button>
                   </CardHeader>
                   <CardContent className="flex-grow">
-                    {fs.isConverting && <Progress value={50} className="w-full animate-pulse" />}
-                    {fs.error && (
+                    {fs.isConverting ? (
+                      <div className="flex flex-col items-center justify-center h-full">
+                        <Loader2 className="w-8 h-8 text-muted-foreground animate-spin" />
+                        <p className="mt-2 text-sm text-muted-foreground">Converting...</p>
+                      </div>
+                    ) : fs.error ? (
                         <div className="bg-destructive/10 text-destructive-foreground p-3 rounded-md text-sm">
                             <p className="font-bold">Conversion Failed</p>
                             <p>{fs.error}</p>
                         </div>
-                    )}
-                    
-                    {!fs.isConverting && !fs.error && (
+                    ) : (
                         <div className="flex items-center justify-center gap-2">
                             <div className="w-1/2 relative aspect-square">
                                 <Image src={fs.previewUrl} alt={`Original ${fs.file.name}`} fill style={{ objectFit: 'contain' }} className="rounded-md bg-muted/30" />
                                 <div className="absolute bottom-1 left-1 bg-secondary/80 text-secondary-foreground text-xs px-2 py-1 rounded">Original</div>
                             </div>
-                            {fs.convertedUrl && (
+                            {fs.convertedUrl ? (
                                 <>
                                     <ChevronRight className="w-8 h-8 text-muted-foreground flex-shrink-0" />
                                     <div className="w-1/2 relative aspect-square">
@@ -328,12 +342,16 @@ export function ImageConverter() {
                                         <div className="absolute bottom-1 left-1 bg-primary/80 text-primary-foreground text-xs px-2 py-1 rounded">{targetFormat.toUpperCase()}</div>
                                     </div>
                                 </>
+                            ) : (
+                              <div className="w-1/2 flex items-center justify-center text-sm text-muted-foreground">
+                                Ready to convert
+                              </div>
                             )}
                         </div>
                     )}
 
                   </CardContent>
-                  {fs.convertedBlob && (
+                  {fs.convertedBlob && !fs.isConverting && (
                     <CardFooter className="flex-col items-start gap-4">
                        <div className="text-sm text-muted-foreground w-full">
                            <div className="flex justify-between">
